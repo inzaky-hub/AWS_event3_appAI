@@ -1,11 +1,13 @@
 {
   "scripts": {
     "atlas": "tsx src/agent.ts",
-    "agent": "tsx src/agent.ts"
+    "agent": "tsx src/agent.ts",
+    "demo": "npx tsx demo/formulaire-server.ts"
   },
   "dependencies": {
     "@strands-agents/harness": "^0.8.0",
     "openai": "^6.49.0",
+    "playwright": "^1.66.1",
     "zod": "^4.6.7"
   },
   "allowScripts": {

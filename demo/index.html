@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Candidature Cloud - Demo Atlas</title>
+    <style>
+      :root { font-family: Arial, sans-serif; color: #172033; background: #eef3fa; }
+      body { margin: 0; }
+      main { max-width: 760px; margin: 40px auto; padding: 32px; background: white; border-radius: 14px; box-shadow: 0 12px 35px #9aa7bc55; }
+      h1 { margin-top: 0; }
+      label { display: block; margin-top: 18px; font-weight: bold; }
+      input, select, textarea { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 12px; border: 1px solid #aeb8c8; border-radius: 8px; font-size: 16px; }
+      textarea { min-height: 120px; }
+      button { margin-top: 22px; padding: 13px 20px; border: 0; border-radius: 8px; background: #1455d9; color: white; font-size: 16px; cursor: pointer; }
+      #confirmation { display: none; margin-top: 24px; padding: 16px; background: #dcf8e7; border-radius: 8px; }
+      .section { margin-top: 32px; min-height: 180px; border-top: 1px solid #dde3ec; padding-top: 24px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Candidature stage Cloud</h1>
+      <p>Page locale de demonstration pour l'agent Atlas.</p>
+      <form id="candidate-form">
+        <label>Nom complet
+          <input id="nom" name="nom" autocomplete="name" placeholder="Exemple: Inza K." required>
+        </label>
+        <label>Email
+          <input id="email" name="email" type="email" autocomplete="email" placeholder="inza@example.com" required>
+        </label>
+        <label>Ville
+          <input id="ville" name="ville" placeholder="Abidjan" required>
+        </label>
+        <label>Technologie
+          <select id="technologie" name="technologie">
+            <option>AWS</option>
+            <option>Azure</option>
+            <option>Google Cloud</option>
+          </select>
+        </label>
+        <label>Motivation
+          <textarea id="motivation" name="motivation" placeholder="Expliquez votre motivation"></textarea>
+        </label>
+        <button id="envoyer" type="submit">Envoyer la candidature</button>
+      </form>
+      <div id="confirmation" role="status">
+        Candidature envoyee avec succes. Merci pour votre participation.
+      </div>
+      <section class="section">
+        <h2>Informations de demonstration</h2>
+        <p>Cette page reste sur votre ordinateur. Atlas peut lire le titre, defiler, remplir les champs et cliquer sur Envoyer.</p>
+      </section>
+    </main>
+    <script>
+      document.querySelector('#candidate-form').addEventListener('submit', (event) => {
+        event.preventDefault()
+        document.querySelector('#confirmation').style.display = 'block'
+      })
+    </script>
+  </body>
+</html>
