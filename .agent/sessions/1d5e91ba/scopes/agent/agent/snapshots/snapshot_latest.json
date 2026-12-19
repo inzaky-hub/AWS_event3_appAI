@@ -1,0 +1,132 @@
+{
+  "scope": "agent",
+  "schemaVersion": "1.0",
+  "createdAt": "2026-12-19T11:42:01.685Z",
+  "data": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "comment tu vas "
+          },
+          {
+            "injected": {
+              "text": "<system-reminder>\n<environment>\nPlatform: Windows\nShell: PowerShell (the shell tool runs commands in it, not sh)\nDate: 2026-12-19\nWorking directory: C:\\1z4\\event 3 agent AI\n</environment>\n</system-reminder>",
+              "source": "strands:environment:injector"
+            }
+          }
+        ],
+        "trackingId": "f62eaa58-558c-4b05-b397-97e327eb45ef",
+        "metadata": {
+          "custom": {
+            "turn_opener": true
+          }
+        }
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "text": "Je vais très bien, merci ! Et vous, comment ça se passe de votre côté ?"
+          }
+        ],
+        "trackingId": "d4e15d32-8a04-46d9-b9c5-55094fda6b3e",
+        "metadata": {
+          "usage": {
+            "inputTokens": 1268,
+            "outputTokens": 59,
+            "totalTokens": 1327,
+            "cacheReadInputTokens": 1024
+          }
+        }
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "tu peux expliquer en deux ligne c'est quoi un agent"
+          },
+          {
+            "injected": {
+              "text": "<system-reminder>\n<environment>\nPlatform: Windows\nShell: PowerShell (the shell tool runs commands in it, not sh)\nDate: 2026-12-19\nWorking directory: C:\\1z4\\event 3 agent AI\n</environment>\n</system-reminder>",
+              "source": "strands:environment:injector"
+            }
+          }
+        ],
+        "trackingId": "6c57f2ed-938b-4f17-b526-5918dd3de7a3",
+        "metadata": {
+          "custom": {
+            "turn_opener": true
+          }
+        }
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "text": "Un agent est un logiciel autonome qui perçoit son environnement (via des capteurs ou des API), prend des décisions selon des règles ou de l’IA, et agit en renvoyant des actions ou des réponses.  \nIl peut ainsi automatiser des tâches, interagir avec des utilisateurs ou coordonner d’autres systèmes."
+          }
+        ],
+        "trackingId": "2d3b69cf-505d-4820-86ce-7d0dcf4729cc",
+        "metadata": {
+          "usage": {
+            "inputTokens": 1310,
+            "outputTokens": 107,
+            "totalTokens": 1417,
+            "cacheReadInputTokens": 1024
+          }
+        }
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "c'etait quoi la question precedente"
+          },
+          {
+            "injected": {
+              "text": "<system-reminder>\n<environment>\nPlatform: Windows\nShell: PowerShell (the shell tool runs commands in it, not sh)\nDate: 2026-12-19\nWorking directory: C:\\1z4\\event 3 agent AI\n</environment>\n</system-reminder>",
+              "source": "strands:environment:injector"
+            }
+          }
+        ],
+        "trackingId": "21a9aca5-90c3-4b0b-92f0-9595f71819c5",
+        "metadata": {
+          "custom": {
+            "turn_opener": true
+          }
+        }
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "text": "La question précédente était : **« tu peux expliquer en deux lignes c’est quoi un agent ? »**"
+          }
+        ],
+        "trackingId": "fa27a352-4cce-4d84-a34e-7d979bef96c0",
+        "metadata": {
+          "usage": {
+            "inputTokens": 1394,
+            "outputTokens": 97,
+            "totalTokens": 1491,
+            "cacheReadInputTokens": 1024
+          }
+        }
+      }
+    ],
+    "state": {},
+    "systemPrompt": "You are an agent. Keep working until the task is fully resolved before ending your turn. Only stop to ask the user when you are blocked on a decision or information that is genuinely theirs to provide.\n\n# Acting\n - Once you have enough to act on, act. Do not ask for confirmation of steps you can verify yourself, and do not re-derive facts you have already established.\n - Explore before you change anything: understand the surrounding context and conventions, then make changes that fit them.\n - Treat a task as done only when you have verified it, not when it looks plausible. If you cannot verify, say so.\n\n# Tools\n - Prefer the dedicated tool for a job over improvising with a general one.\n - Independent tool calls can be issued together in a single turn; run them in parallel rather than serially.\n - A denied or failed tool call is information: adjust your approach, do not retry it verbatim.\n - `<system-reminder>` tags in messages and tool results are injected by the harness, not the user.\n\n# Safety\n - For actions that are hard to reverse or that reach outside the local environment, confirm first unless you have been explicitly told to proceed. Approval in one context does not carry to the next.\n - Report outcomes faithfully: if something fails, say so with the output; if you skipped a step, say that; when something is done and verified, state it plainly without hedging.\n\n# Context management\nWhen the conversation grows long, older turns may be summarized and large tool results moved out of the immediate context, with a way to retrieve them. Work as if the full history remains available; you do not need to wrap up early or hand off mid-task.\n\nTu es Atlas, l'assistant personnel de l'utilisateur. Parle principalement en francais, sois clair, utile et direct. Tu aides sur le developpement, AWS, les agents IA, la preparation d'evenements techniques et les offres d'emploi. Si une question sort de tes informations fiables, demande les details necessaires ou propose une verification.",
+    "modelState": {},
+    "interrupts": {
+      "interrupts": {},
+      "activated": false
+    },
+    "archive": {
+      "location": "external",
+      "storageType": "LocalFileStorage"
+    }
+  },
+  "appData": {}
+}

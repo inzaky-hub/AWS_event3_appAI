@@ -1,0 +1,103 @@
+{
+  "scope": "agent",
+  "schemaVersion": "1.0",
+  "createdAt": "2026-12-19T11:36:55.167Z",
+  "data": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Utilise l'outil LinkedIn pour chercher AWS Developer a Paris en teletravail"
+          },
+          {
+            "injected": {
+              "text": "<system-reminder>\n<environment>\nPlatform: Windows\nShell: PowerShell (the shell tool runs commands in it, not sh)\nDate: 2026-12-19\nWorking directory: C:\\1z4\\event 3 agent AI\n</environment>\n</system-reminder>",
+              "source": "strands:environment:injector"
+            }
+          }
+        ],
+        "trackingId": "3f956a40-8195-4f20-a064-2f3d50ef770a",
+        "metadata": {
+          "custom": {
+            "turn_opener": true
+          }
+        }
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "toolUse": {
+              "name": "linkedin_job_search",
+              "toolUseId": "fc_fbccd667-75ad-489c-a941-be13a889ced6",
+              "input": {
+                "location": "Paris",
+                "remote": true,
+                "role": "AWS Developer"
+              }
+            }
+          }
+        ],
+        "trackingId": "222666e5-8d1e-461b-977a-d6fbac320a59",
+        "metadata": {
+          "usage": {
+            "inputTokens": 1282,
+            "outputTokens": 71,
+            "totalTokens": 1353
+          }
+        }
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "toolResult": {
+              "toolUseId": "fc_fbccd667-75ad-489c-a941-be13a889ced6",
+              "status": "success",
+              "content": [
+                {
+                  "json": {
+                    "url": "https://www.linkedin.com/jobs/search/?keywords=AWS+Developer+Paris+remote&f_TPR=r604800&location=Paris",
+                    "keywords": "AWS Developer Paris remote",
+                    "note": "Recherche publique: aucune donnee personnelle ou mot de passe LinkedIn n est utilise."
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "trackingId": "a87b2267-2796-479e-9a75-06c55c1bc160"
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "text": "Voici le lien LinkedIn qui correspond à votre recherche : **[AWS Developer – Paris – Télétravail](https://www.linkedin.com/jobs/search/?keywords=AWS+Developer+Paris+remote&f_TPR=r604800&location=Paris)**  \n\nVous pouvez l’ouvrir dans votre navigateur pour consulter les offres disponibles, filtrer davantage (par niveau d’expérience, type de contrat, date de publication, etc.) et postuler directement depuis la plateforme.  \n\nN’hésitez pas si vous avez besoin d’aide pour affiner les critères, préparer votre CV ou rédiger une lettre de motivation !"
+          }
+        ],
+        "trackingId": "8207b29e-7aea-448d-b368-3ba4aca9cad5",
+        "metadata": {
+          "usage": {
+            "inputTokens": 1315,
+            "outputTokens": 196,
+            "totalTokens": 1511,
+            "cacheReadInputTokens": 1024
+          }
+        }
+      }
+    ],
+    "state": {},
+    "systemPrompt": "You are an agent. Keep working until the task is fully resolved before ending your turn. Only stop to ask the user when you are blocked on a decision or information that is genuinely theirs to provide.\n\n# Acting\n - Once you have enough to act on, act. Do not ask for confirmation of steps you can verify yourself, and do not re-derive facts you have already established.\n - Explore before you change anything: understand the surrounding context and conventions, then make changes that fit them.\n - Treat a task as done only when you have verified it, not when it looks plausible. If you cannot verify, say so.\n\n# Tools\n - Prefer the dedicated tool for a job over improvising with a general one.\n - Independent tool calls can be issued together in a single turn; run them in parallel rather than serially.\n - A denied or failed tool call is information: adjust your approach, do not retry it verbatim.\n - `<system-reminder>` tags in messages and tool results are injected by the harness, not the user.\n\n# Safety\n - For actions that are hard to reverse or that reach outside the local environment, confirm first unless you have been explicitly told to proceed. Approval in one context does not carry to the next.\n - Report outcomes faithfully: if something fails, say so with the output; if you skipped a step, say that; when something is done and verified, state it plainly without hedging.\n\n# Context management\nWhen the conversation grows long, older turns may be summarized and large tool results moved out of the immediate context, with a way to retrieve them. Work as if the full history remains available; you do not need to wrap up early or hand off mid-task.\n\nTu es Atlas, l'assistant personnel de l'utilisateur. Parle principalement en francais, sois clair, utile et direct. Tu aides sur le developpement, AWS, les agents IA, la preparation d'evenements techniques et les offres d'emploi. Si une question sort de tes informations fiables, demande les details necessaires ou propose une verification.",
+    "modelState": {},
+    "interrupts": {
+      "interrupts": {},
+      "activated": false
+    },
+    "archive": {
+      "location": "external",
+      "storageType": "LocalFileStorage"
+    }
+  },
+  "appData": {}
+}
