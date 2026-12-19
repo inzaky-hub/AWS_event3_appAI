@@ -2,11 +2,11 @@ import { createHarness } from '@strands-agents/harness'
 import { OpenAIModel } from '@strands-agents/sdk/models/openai'
 import { tool } from '@strands-agents/sdk'
 import { createInterface } from 'node:readline/promises'
-import { mkdir, rename, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rename, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { basename, dirname, extname, resolve, sep } from 'node:path'
 import { z } from 'zod'
-import { chromium, firefox } from 'playwright'
+import { firefox } from 'playwright'
 import type { Browser, Page } from 'playwright'
 
 if (!process.env.GROQ_API_KEY) {
@@ -37,8 +37,8 @@ function secureWorkspacePath(relativePath: string): string {
 
 // Ouvre une URL uniquement dans le navigateur Windows par defaut.
 function openWindowsUrl(url: string): void {
-  if (!url.startsWith('https://')) {
-    throw new Error('Seules les adresses HTTPS peuvent etre ouvertes.')
+  if (!url.startsWith('https://') && !url.startsWith('http://localhost')) {
+    throw new Error('Seules les adresses HTTPS ou http://localhost peuvent etre ouvertes.')
   }
 
   const browser = spawn('cmd.exe', ['/c', 'start', '', url], {
@@ -50,28 +50,26 @@ function openWindowsUrl(url: string): void {
 
 let browserSession: Browser | undefined
 let browserPage: Page | undefined
+let browserName: NavigateurWeb | undefined
 
-type NavigateurWeb = 'firefox' | 'chrome' | 'edge'
+type NavigateurWeb = 'firefox'
 
 async function getBrowserPage(navigateur: NavigateurWeb = 'firefox'): Promise<Page> {
-  if (browserPage && !browserPage.isClosed()) {
+  if (browserPage && !browserPage.isClosed() && browserName === navigateur) {
     return browserPage
   }
 
-  if (navigateur === 'firefox') {
-    browserSession = await firefox.launch({
-      headless: false,
-      slowMo: 250,
-    })
-  } else {
-    browserSession = await chromium.launch({
-      headless: false,
-      slowMo: 250,
-      channel: navigateur === 'edge' ? 'msedge' : 'chrome',
-    })
-  }
+  await closeBrowserSession()
 
-  const context = await browserSession.newContext()
+  browserSession = await firefox.launch({
+    headless: false,
+    slowMo: 250,
+  })
+
+  browserName = navigateur
+  const context = await browserSession.newContext({
+    ignoreHTTPSErrors: true,
+  })
   browserPage = await context.newPage()
   return browserPage
 }
@@ -83,6 +81,7 @@ async function closeBrowserSession(): Promise<void> {
 
   browserSession = undefined
   browserPage = undefined
+  browserName = undefined
 }
 
 // Recupere la meteo actuelle via une API publique, sans cle API.
@@ -177,7 +176,7 @@ const linkedinJobSearch = tool({
     remote: z.boolean().optional().describe('Limiter aux offres en teletravail'),
     ouvrirNavigateur: z.boolean().optional().describe('Ouvrir la recherche dans le navigateur Windows'),
   }),
-  callback: ({ role, location, remote, ouvrirNavigateur }) => {
+  callback: async ({ role, location, remote, ouvrirNavigateur }) => {
     const keywords = [role, location, remote ? 'remote' : undefined]
       .filter((value): value is string => Boolean(value))
       .join(' ')
@@ -193,7 +192,8 @@ const linkedinJobSearch = tool({
     const url = `https://www.linkedin.com/jobs/search/?${params.toString()}`
 
     if (ouvrirNavigateur) {
-      openWindowsUrl(url)
+      const page = await getBrowserPage('firefox')
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 })
     }
 
     return {
@@ -256,22 +256,155 @@ const deplacerFichier = tool({
   },
 })
 
+const creerDossier = tool({
+  name: 'creer_dossier',
+  description: 'Cree un dossier dans le projet.',
+  inputSchema: z.object({
+    chemin: z.string().describe('Chemin relatif du dossier a creer'),
+  }),
+  callback: async ({ chemin }) => {
+    const fullPath = secureWorkspacePath(chemin)
+    await mkdir(fullPath, { recursive: true })
+    return { dossier: fullPath }
+  },
+})
+
+const listerRepertoire = tool({
+  name: 'lister_repertoire',
+  description: 'Liste les dossiers et fichiers contenus dans un chemin du projet.',
+  inputSchema: z.object({
+    chemin: z.string().optional().describe('Chemin relatif, ou vide pour la racine du projet'),
+  }),
+  callback: async ({ chemin = '.' }) => {
+    const fullPath = secureWorkspacePath(chemin)
+    const entries = await readdir(fullPath, { withFileTypes: true })
+
+    return {
+      chemin: fullPath,
+      elements: entries
+        .filter((entry) => entry.name !== '.git')
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((entry) => ({
+          nom: entry.name,
+          type: entry.isDirectory() ? 'dossier' : entry.isFile() ? 'fichier' : 'autre',
+        })),
+    }
+  },
+})
+
+const lireFichier = tool({
+  name: 'lire_fichier',
+  description: 'Lit un fichier texte situe dans le dossier du projet.',
+  inputSchema: z.object({
+    chemin: z.string().describe('Chemin relatif du fichier'),
+  }),
+  callback: async ({ chemin }) => {
+    const fullPath = secureWorkspacePath(chemin)
+    const info = await stat(fullPath)
+    if (!info.isFile()) {
+      throw new Error('Le chemin indique ne correspond pas a un fichier.')
+    }
+    const contenu = await readFile(fullPath, 'utf8')
+    return { chemin: fullPath, contenu }
+  },
+})
+
+const copierFichier = tool({
+  name: 'copier_fichier',
+  description: 'Copie un fichier dans un autre emplacement du projet.',
+  inputSchema: z.object({
+    source: z.string(),
+    destination: z.string(),
+  }),
+  callback: async ({ source, destination }) => {
+    const sourcePath = secureWorkspacePath(source)
+    const destinationPath = secureWorkspacePath(destination)
+    await mkdir(dirname(destinationPath), { recursive: true })
+    await copyFile(sourcePath, destinationPath)
+    return { source: sourcePath, destination: destinationPath }
+  },
+})
+
+const supprimerFichier = tool({
+  name: 'supprimer_fichier',
+  description: 'Supprime un fichier du projet. Une confirmation explicite est obligatoire.',
+  inputSchema: z.object({
+    chemin: z.string(),
+    confirmer: z.boolean(),
+  }),
+  callback: async ({ chemin, confirmer }) => {
+    if (!confirmer) {
+      throw new Error('La suppression exige confirmer=true.')
+    }
+    const fullPath = secureWorkspacePath(chemin)
+    const info = await stat(fullPath)
+    if (!info.isFile()) {
+      throw new Error('Cet outil supprime uniquement un fichier, pas un dossier.')
+    }
+    await unlink(fullPath)
+    return { supprime: fullPath }
+  },
+})
+
+const supprimerDossierVide = tool({
+  name: 'supprimer_dossier',
+  description: 'Supprime uniquement un dossier vide du projet.',
+  inputSchema: z.object({
+    chemin: z.string(),
+    confirmer: z.boolean(),
+  }),
+  callback: async ({ chemin, confirmer }) => {
+    if (!confirmer) {
+      throw new Error('La suppression exige confirmer=true.')
+    }
+    const fullPath = secureWorkspacePath(chemin)
+    if (fullPath === workspace) {
+      throw new Error('La racine du projet ne peut pas etre supprimee.')
+    }
+    const contenu = await readdir(fullPath)
+    if (contenu.length > 0) {
+      throw new Error('Le dossier n est pas vide. Supprimez ou deplacez son contenu avant.')
+    }
+    await rmdir(fullPath)
+    return { supprime: fullPath }
+  },
+})
+
 // Execute seulement les actions Git en lecture demandees par l'assistant.
 const executerCommande = tool({
   name: 'executer_commande',
-  description: 'Execute une action locale autorisee: verifier Git ou afficher les tags Git.',
+  description: 'Execute une commande locale autorisee dans le dossier du projet.',
   inputSchema: z.object({
-    action: z.enum(['git_status', 'git_tags']).describe('Action locale autorisee'),
+    action: z.enum([
+      'git_status',
+      'git_tags',
+      'git_log',
+      'git_branches',
+      'repertoire_actuel',
+      'lister_repertoire',
+    ]).describe('Commande locale autorisee'),
   }),
   callback: async ({ action }) => {
     const { execFile } = await import('node:child_process')
 
-    const args = action === 'git_status'
-      ? ['--no-pager', 'status', '--short', '--branch']
-      : ['--no-pager', 'tag', '--sort=-creatordate']
+    let executable = 'git'
+    let args: string[] = []
+
+    if (action === 'git_status') args = ['--no-pager', 'status', '--short', '--branch']
+    if (action === 'git_tags') args = ['--no-pager', 'tag', '--sort=-creatordate']
+    if (action === 'git_log') args = ['--no-pager', 'log', '-10', '--oneline', '--decorate']
+    if (action === 'git_branches') args = ['--no-pager', 'branch', '--all']
+    if (action === 'repertoire_actuel') {
+      executable = 'powershell.exe'
+      args = ['-NoProfile', '-Command', '(Get-Location).Path']
+    }
+    if (action === 'lister_repertoire') {
+      executable = 'powershell.exe'
+      args = ['-NoProfile', '-Command', 'Get-ChildItem -Force | Select-Object Name,Mode,Length | Format-Table -AutoSize']
+    }
 
     const result = await new Promise<{ stdout: string; stderr: string }>((resolveResult, reject) => {
-      execFile('git', args, { cwd: workspace, windowsHide: true }, (error, stdout, stderr) => {
+      execFile(executable, args, { cwd: workspace, windowsHide: true }, (error, stdout, stderr) => {
         if (error) {
           reject(error)
           return
@@ -291,19 +424,28 @@ const executerCommande = tool({
 // Ouvre une adresse HTTPS dans le navigateur Windows par defaut.
 const ouvrirSiteWeb = tool({
   name: 'ouvrir_site_web',
-  description: 'Ouvre directement une adresse HTTPS dans le navigateur de l ordinateur.',
+  description: 'Ouvre directement une adresse HTTPS ou une adresse localhost dans Firefox.',
   inputSchema: z.object({
-    url: z.string().url().describe('URL HTTPS complete a ouvrir'),
+    url: z.string().url().describe('URL complete a ouvrir'),
   }),
   callback: async ({ url }) => {
-    if (!url.startsWith('https://')) {
+    if (!url.startsWith('https://') && !url.startsWith('http://localhost')) {
       return {
         success: false,
-        message: 'Seules les adresses HTTPS peuvent etre ouvertes.',
+        message: 'Seules les adresses HTTPS ou http://localhost peuvent etre ouvertes.',
       }
     }
 
-    openWindowsUrl(url)
+    const page = await getBrowserPage('firefox')
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 })
+
+    for (const text of ['Avancé', 'Advanced', 'Continuer', 'Proceed']) {
+      const bouton = page.getByText(text, { exact: false }).first()
+      if (await bouton.isVisible().catch(() => false)) {
+        await bouton.click()
+        await page.waitForTimeout(700)
+      }
+    }
 
     return {
       success: true,
@@ -316,19 +458,18 @@ const ouvrirSiteWeb = tool({
 // Pilote une fenetre navigateur visible pour naviguer, lire, remplir et cliquer.
 const automatiserNavigateur = tool({
   name: 'automatiser_navigateur',
-  description: 'Ouvre ou pilote une page visible avec Firefox, Chrome ou Edge.',
+  description: 'Ouvre ou pilote une page visible avec Firefox.',
   inputSchema: z.object({
-    navigateur: z.enum(['firefox', 'chrome', 'edge']).nullable().optional(),
     url: z.string().nullable().optional(),
-    action: z.enum(['ouvrir', 'lire', 'defiler', 'remplir', 'cliquer']).nullable().optional(),
+    action: z.enum(['ouvrir', 'lire', 'defiler', 'remplir', 'cliquer', 'continuer_https']).nullable().optional(),
     valeurs: z.array(z.object({
       selecteur: z.string(),
       valeur: z.string(),
     })).nullable().optional(),
     selecteur: z.string().nullable().optional(),
   }),
-  callback: async ({ navigateur: navigateurRequis, url, action: actionRequise, valeurs, selecteur }) => {
-    const navigateur = navigateurRequis ?? 'firefox'
+  callback: async ({ url, action: actionRequise, valeurs, selecteur }) => {
+    const navigateur = 'firefox'
     const action = actionRequise ?? 'ouvrir'
 
     if (url && !url.startsWith('https://') && !url.startsWith('http://localhost')) {
@@ -346,6 +487,26 @@ const automatiserNavigateur = tool({
       await page.waitForTimeout(700)
     }
 
+    if (action === 'continuer_https') {
+      const candidats = [
+        '#details-button',
+        '#proceed-link',
+        '#exceptionDialogButton',
+        'button:has-text("Advanced")',
+        'button:has-text("Avancé")',
+        'a:has-text("Proceed")',
+        'a:has-text("Continuer")',
+      ]
+
+      for (const candidat of candidats) {
+        const element = page.locator(candidat).first()
+        if (await element.isVisible().catch(() => false)) {
+          await element.click()
+          await page.waitForTimeout(700)
+        }
+      }
+    }
+
     if (action === 'remplir' && valeurs) {
       for (const champ of valeurs) {
         await page.fill(champ.selecteur, champ.valeur)
@@ -358,7 +519,7 @@ const automatiserNavigateur = tool({
       await page.waitForTimeout(700)
     }
 
-    if (action === 'lire' || action === 'ouvrir' || action === 'defiler' || action === 'remplir' || action === 'cliquer') {
+    if (['lire', 'ouvrir', 'defiler', 'remplir', 'cliquer', 'continuer_https'].includes(action)) {
       const titre = await page.title()
       const contenu = await page.locator('body').innerText()
 
@@ -380,12 +541,18 @@ const agent = await createHarness({
   memory: false,
   printer: false,
   instructions:
-    "Tu es Atlas, l'assistant personnel de l'utilisateur. Parle principalement en francais, sois clair, utile et direct. Utilise obligatoirement les outils quand une demande correspond a une action locale ou a une information en direct: meteo_ville pour la meteo actuelle, automatiser_navigateur pour ouvrir et piloter une vraie fenetre visible, lire le texte, defiler, remplir un formulaire ou cliquer; ouvrir_site_web pour une ouverture simple; linkedin_job_search pour rechercher des offres LinkedIn; sauvegarder_fichier pour creer un fichier; deplacer_fichier pour deplacer un fichier; executer_commande pour git status ou les tags Git. Firefox est le navigateur par defaut. Utilise Chrome ou Edge seulement si l'utilisateur les demande explicitement. Pour une demonstration locale, utilise http://localhost:4173. Ne donne jamais uniquement un lien a copier lorsqu'une action navigateur est demandee.",
+    "Tu es Atlas, l'assistant personnel de l'utilisateur. Parle principalement en francais, sois clair, utile et direct. Utilise obligatoirement les outils pour les actions locales et les informations en direct: meteo_ville, automatiser_navigateur, ouvrir_site_web, linkedin_job_search, sauvegarder_fichier, lire_fichier, creer_dossier, lister_repertoire, copier_fichier, deplacer_fichier, supprimer_fichier, supprimer_dossier et executer_commande. Firefox est le seul navigateur disponible. Ne propose jamais Chrome ou Edge. Pour ouvrir l'INPHB, utilise https://www.inphb.ci. Pour une page avec avertissement HTTPS, ouvre-la avec automatiser_navigateur puis utilise continuer_https. Ne donne jamais uniquement une commande ou un lien a copier lorsqu'une action navigateur est demandee.",
   tools: [
     meteoVille,
     linkedinJobSearch,
     sauvegarderFichier,
+    lireFichier,
+    creerDossier,
+    listerRepertoire,
+    copierFichier,
     deplacerFichier,
+    supprimerFichier,
+    supprimerDossierVide,
     executerCommande,
     ouvrirSiteWeb,
     automatiserNavigateur,
@@ -408,7 +575,6 @@ const initialPrompt = process.argv.slice(2).join(' ')
 if (initialPrompt) {
   const result = await agent.invoke(initialPrompt)
   printResponse(result)
-  await closeBrowserSession()
 } else {
   const terminal = createInterface({
     input: process.stdin,
