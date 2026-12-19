@@ -1,0 +1,15 @@
+{
+  "dependencies": {
+    "@strands-agents/harness": "^0.8.0",
+    "openai": "^6.49.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  },
+  "type": "module"
+}

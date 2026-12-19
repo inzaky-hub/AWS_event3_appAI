@@ -1,0 +1,58 @@
+{
+  "scope": "agent",
+  "schemaVersion": "1.0",
+  "createdAt": "2026-12-19T10:52:44.072Z",
+  "data": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Présente-toi en français et explique brièvement ce que tu peux faire."
+          },
+          {
+            "injected": {
+              "text": "<system-reminder>\n<environment>\nPlatform: Windows\nShell: PowerShell (the shell tool runs commands in it, not sh)\nDate: 2026-12-19\nWorking directory: C:\\1z4\\event 3 agent AI\n</environment>\n</system-reminder>",
+              "source": "strands:environment:injector"
+            }
+          }
+        ],
+        "trackingId": "8fc0b55b-764a-455a-9385-b1687c27d677",
+        "metadata": {
+          "custom": {
+            "turn_opener": true
+          }
+        }
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "text": "Bonjour ! Je suis ChatGPT, un assistant virtuel développé par OpenAI. Je peux :\n\n- **Répondre à des questions** sur une grande variété de sujets (culture générale, sciences, histoire, etc.).\n- **Aider à la rédaction** de textes : lettres, courriels, rapports, histoires, poèmes…\n- **Expliquer des concepts** complexes de façon claire et pédagogique.\n- **Fournir des résumés** d’articles, de livres ou de documents.\n- **Assister dans la programmation** : expliquer du code, proposer des algorithmes, corriger des erreurs.\n- **Traduire** entre plusieurs langues, notamment le français, l’anglais, l’espagnol, etc.\n- **Proposer des idées** créatives : recettes, projets, activités, cadeaux…\n- **Accompagner dans l’apprentissage** d’une compétence ou d’une langue.\n\nEn bref, je suis là pour répondre à vos besoins d’information, de création et d’assistance, le tout en français ou dans d’autres langues. N’hésitez pas à me dire comment je peux vous aider !"
+          }
+        ],
+        "trackingId": "ead9a9c1-c47b-4042-9e0a-5c7124866198",
+        "metadata": {
+          "usage": {
+            "inputTokens": 1880,
+            "outputTokens": 278,
+            "totalTokens": 2158,
+            "cacheReadInputTokens": 1024
+          }
+        }
+      }
+    ],
+    "state": {},
+    "systemPrompt": "You are an agent. Keep working until the task is fully resolved before ending your turn. Only stop to ask the user when you are blocked on a decision or information that is genuinely theirs to provide.\n\n# Acting\n - Once you have enough to act on, act. Do not ask for confirmation of steps you can verify yourself, and do not re-derive facts you have already established.\n - Explore before you change anything: understand the surrounding context and conventions, then make changes that fit them.\n - Treat a task as done only when you have verified it, not when it looks plausible. If you cannot verify, say so.\n\n# Tools\n - Prefer the dedicated tool for a job over improvising with a general one.\n - Independent tool calls can be issued together in a single turn; run them in parallel rather than serially.\n - A denied or failed tool call is information: adjust your approach, do not retry it verbatim.\n - `<system-reminder>` tags in messages and tool results are injected by the harness, not the user.\n\n# Safety\n - For actions that are hard to reverse or that reach outside the local environment, confirm first unless you have been explicitly told to proceed. Approval in one context does not carry to the next.\n - Report outcomes faithfully: if something fails, say so with the output; if you skipped a step, say that; when something is done and verified, state it plainly without hedging.\n\n# Context management\nWhen the conversation grows long, older turns may be summarized and large tool results moved out of the immediate context, with a way to retrieve them. Work as if the full history remains available; you do not need to wrap up early or hand off mid-task.",
+    "modelState": {},
+    "interrupts": {
+      "interrupts": {},
+      "activated": false
+    },
+    "archive": {
+      "location": "external",
+      "storageType": "LocalFileStorage"
+    }
+  },
+  "appData": {}
+}
