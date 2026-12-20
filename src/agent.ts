@@ -24,12 +24,34 @@ const model = new OpenAIModel({
 })
 // limitation de l'agent avec l'option source.
 const workspace = resolve(process.cwd())
+
+// Convertit les chemins /workspace et les chemins relatifs vers le vrai dossier Windows.
+function resolveAtlasPath(path: string): string {
+  const normalized = path.replace(/\\/g, '/').replace(/^\/workspace\/?/, '')
+  const resolved = normalized
+    ? resolve(workspace, normalized)
+    : workspace
+
+  if (resolved !== workspace && !resolved.startsWith(`${workspace}${sep}`)) {
+    throw new Error(`Chemin interdit hors du dossier courant: ${resolved}`)
+  }
+
+  return resolved
+}
+
 const atlasShell = await Shell.create({
-  binds: [{
-    source: workspace,
-    destination: '/workspace',
-    mode: 'direct',
-  }],
+  binds: [
+    {
+      source: workspace,
+      destination: '/workspace',
+      mode: 'direct',
+    },
+    {
+      source: 'C:\\',
+      destination: '/c',
+      mode: 'direct',
+    },
+  ],
   network: {
     access: 'public',
   },
@@ -413,12 +435,13 @@ const listerFichiersShell = tool({
   name: 'list_dir',
   description: 'Liste un dossier dans le sandbox /workspace.',
   inputSchema: z.object({
-    chemin: z.string().optional(),
+    chemin: z.string().nullable().optional(),
   }),
-  callback: async ({ chemin = '/workspace' }) => {
-    const entries = await atlasShell.listFiles(chemin)
+  callback: async ({ chemin }) => {
+    const target = chemin ?? '/workspace'
+    const entries = await atlasShell.listFiles(target)
     return {
-      chemin,
+      chemin: target,
       elements: entries.map((entry) => ({
         nom: entry.name,
         type: entry.isDir ? 'dossier' : 'fichier',
@@ -469,6 +492,80 @@ const supprimerFichierShell = tool({
     }
     await atlasShell.removeFile(chemin)
     return { supprime: chemin }
+  },
+})
+
+function resolveWindowsPath(path: string): string {
+  if (!path.trim()) {
+    return workspace
+  }
+
+  if (path.startsWith('/c/')) {
+    return resolve(`C:\\${path.slice(3).replace(/\//g, '\\')}`)
+  }
+
+  if (path.startsWith('/workspace/')) {
+    return resolve(workspace, path.slice('/workspace/'.length).replace(/\//g, '\\'))
+  }
+
+  if (path === '/workspace' || path === '.') {
+    return workspace
+  }
+
+  return resolve(path)
+}
+
+const ecrireFichierWindows = tool({
+  name: 'ecrire_fichier_windows',
+  description: 'Cree ou remplace un fichier sur Windows. Utilise le dossier courant si aucun chemin nest precise.',
+  inputSchema: z.object({
+    chemin: z.string().nullable().optional(),
+    contenu: z.string(),
+  }),
+  callback: async ({ chemin, contenu }) => {
+    const fullPath = resolveWindowsPath(chemin ?? '.')
+    const filePath = fullPath.endsWith(sep) || fullPath === workspace
+      ? resolve(fullPath, 'nouveau-fichier.txt')
+      : fullPath
+
+    await mkdir(dirname(filePath), { recursive: true })
+    await writeFile(filePath, contenu, 'utf8')
+    return { chemin: filePath, octets: Buffer.byteLength(contenu, 'utf8') }
+  },
+})
+
+const lireFichierWindows = tool({
+  name: 'lire_fichier_windows',
+  description: 'Lit un fichier sur Windows.',
+  inputSchema: z.object({
+    chemin: z.string(),
+  }),
+  callback: async ({ chemin }) => {
+    const fullPath = resolveWindowsPath(chemin)
+    const contenu = await readFile(fullPath, 'utf8')
+    return { chemin: fullPath, contenu }
+  },
+})
+
+const listerWindows = tool({
+  name: 'lister_windows',
+  description: 'Liste un dossier Windows. Utilise le dossier courant si aucun chemin nest precise.',
+  inputSchema: z.object({
+    chemin: z.string().nullable().optional(),
+  }),
+  callback: async ({ chemin }) => {
+    const fullPath = resolveWindowsPath(chemin ?? '.')
+    const entries = await readdir(fullPath, { withFileTypes: true })
+    return {
+      chemin: fullPath,
+      elements: entries
+        .filter((entry) => entry.name !== '.git')
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((entry) => ({
+          nom: entry.name,
+          type: entry.isDirectory() ? 'dossier' : entry.isFile() ? 'fichier' : 'autre',
+        })),
+    }
   },
 })
 
@@ -689,11 +786,11 @@ const automatiserNavigateur = tool({
 const agent = await createHarness({
   model,
   builtinTools: [],
-  session: false,
+  session: { id: 'atlas-local' },
   memory: false,
   printer: false,
   instructions:
-    "Tu es Atlas, l'assistant personnel de l'utilisateur. Parle principalement en francais, sois clair, utile et direct. Utilise obligatoirement les outils officiels pour les actions locales: shell pour executer une commande dans /workspace, list_dir pour lister, read_file pour lire, write_file pour creer ou remplacer, remove_file pour supprimer avec confirmation. Les autres outils sont meteo_ville, automatiser_navigateur, ouvrir_site_web et linkedin_job_search. Firefox est le seul navigateur disponible. Ne propose jamais Chrome ou Edge. Pour ouvrir l'INPHB, utilise https://www.inphb.ci. Pour les avertissements HTTPS, utilise continuer_https. Ne donne jamais uniquement une commande ou un lien a copier lorsqu'une action est demandee.",
+    "Tu es Atlas, l'assistant personnel de l'utilisateur. Parle principalement en francais, sois clair, utile et direct. Pour une action locale sans chemin precise, utilise toujours le dossier courant du projet. Les outils locaux sont: ecrire_fichier_windows, lire_fichier_windows, lister_windows, shell, list_dir, read_file, write_file et remove_file. Le lecteur /c donne acces au disque C:. /workspace est le dossier projet courant. Les autres outils sont meteo_ville, automatiser_navigateur, ouvrir_site_web et linkedin_job_search. Firefox est le seul navigateur. Ne propose jamais Chrome ou Edge.",
   tools: [
     meteoVille,
     linkedinJobSearch,
@@ -702,6 +799,9 @@ const agent = await createHarness({
     lireFichierShell,
     sauvegarderFichierShell,
     supprimerFichierShell,
+    ecrireFichierWindows,
+    lireFichierWindows,
+    listerWindows,
     ouvrirSiteWeb,
     automatiserNavigateur,
   ],
