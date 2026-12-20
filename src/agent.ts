@@ -790,7 +790,7 @@ const agent = await createHarness({
   memory: false,
   printer: false,
   instructions:
-    "Tu es Atlas, l'assistant personnel de l'utilisateur. Parle principalement en francais, sois clair, utile et direct. Pour une action locale sans chemin precise, utilise toujours le dossier courant du projet. Les outils locaux sont: ecrire_fichier_windows, lire_fichier_windows, lister_windows, shell, list_dir, read_file, write_file et remove_file. Le lecteur /c donne acces au disque C:. /workspace est le dossier projet courant. Les autres outils sont meteo_ville, automatiser_navigateur, ouvrir_site_web et linkedin_job_search. Firefox est le seul navigateur. Ne propose jamais Chrome ou Edge.",
+    "Tu es Atlas, l'assistant personnel de l'utilisateur. Parle principalement en francais, sois clair, utile et direct. Pour une action locale sans chemin precise, utilise toujours le dossier courant du projet. Utilise un seul outil pertinent sauf si l'utilisateur demande explicitement plusieurs actions: meteo_ville uniquement pour la meteo, lister_windows uniquement pour lister, ecrire_fichier_windows uniquement pour creer ou modifier, lire_fichier_windows uniquement pour lire, executer_shell/list_dir/read_file/write_file/remove_file pour /workspace, automatiser_navigateur pour lire ou piloter Firefox, ouvrir_site_web pour une simple ouverture. Avant d'affirmer qu'un fichier existe ou a ete cree, verifie son chemin ou lis-le. Ne cite jamais un fichier qui n'a pas ete confirme. Ne fais aucune action annexe non demandee. Firefox est le seul navigateur.",
   tools: [
     meteoVille,
     linkedinJobSearch,
