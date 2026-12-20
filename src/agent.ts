@@ -8,6 +8,7 @@ import { basename, dirname, extname, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { firefox } from 'playwright'
 import type { Browser, Page } from 'playwright'
+import { Shell } from '@strands-agents/shell'
 
 if (!process.env.GROQ_API_KEY) {
   throw new Error('GROQ_API_KEY is not set')
@@ -21,8 +22,29 @@ const model = new OpenAIModel({
     baseURL: 'https://api.groq.com/openai/v1',
   },
 })
-
+// limitation de l'agent avec l'option source.
 const workspace = resolve(process.cwd())
+const atlasShell = await Shell.create({
+  binds: [{
+    source: workspace,
+    destination: '/workspace',
+    mode: 'direct',
+  }],
+  network: {
+    access: 'public',
+  },
+  timeout: 30,
+  limits: {
+    maxOutput: 1 << 20,
+    maxFileSize: 10 << 20,
+    maxFds: 128,
+    maxBgJobs: 8,
+    maxPipeline: 16,
+    maxInput: 1 << 20,
+    maxInodes: 10_000,
+    maxDepth: 64,
+  },
+})
 
 // Verifie qu'un chemin reste dans le dossier du projet avant toute action sur disque.
 function secureWorkspacePath(relativePath: string): string {
@@ -370,54 +392,83 @@ const supprimerDossierVide = tool({
   },
 })
 
-// Execute seulement les actions Git en lecture demandees par l'assistant.
-const executerCommande = tool({
-  name: 'executer_commande',
-  description: 'Execute une commande locale autorisee dans le dossier du projet.',
+// Shell sandboxe officiel: seules les commandes supportees par Strands sont accessibles.
+const executerShell = tool({
+  name: 'shell',
+  description: 'Execute une commande dans /workspace dans le shell sandboxe Strands.',
   inputSchema: z.object({
-    action: z.enum([
-      'git_status',
-      'git_tags',
-      'git_log',
-      'git_branches',
-      'repertoire_actuel',
-      'lister_repertoire',
-    ]).describe('Commande locale autorisee'),
+    commande: z.string().describe('Commande a executer dans le sandbox'),
   }),
-  callback: async ({ action }) => {
-    const { execFile } = await import('node:child_process')
-
-    let executable = 'git'
-    let args: string[] = []
-
-    if (action === 'git_status') args = ['--no-pager', 'status', '--short', '--branch']
-    if (action === 'git_tags') args = ['--no-pager', 'tag', '--sort=-creatordate']
-    if (action === 'git_log') args = ['--no-pager', 'log', '-10', '--oneline', '--decorate']
-    if (action === 'git_branches') args = ['--no-pager', 'branch', '--all']
-    if (action === 'repertoire_actuel') {
-      executable = 'powershell.exe'
-      args = ['-NoProfile', '-Command', '(Get-Location).Path']
-    }
-    if (action === 'lister_repertoire') {
-      executable = 'powershell.exe'
-      args = ['-NoProfile', '-Command', 'Get-ChildItem -Force | Select-Object Name,Mode,Length | Format-Table -AutoSize']
-    }
-
-    const result = await new Promise<{ stdout: string; stderr: string }>((resolveResult, reject) => {
-      execFile(executable, args, { cwd: workspace, windowsHide: true }, (error, stdout, stderr) => {
-        if (error) {
-          reject(error)
-          return
-        }
-        resolveResult({ stdout, stderr })
-      })
-    })
-
+  callback: async ({ commande }) => {
+    const result = await atlasShell.run(commande)
     return {
-      action,
-      sortie: result.stdout.trim(),
-      erreur: result.stderr.trim(),
+      status: result.status,
+      stdout: result.stdout,
+      stderr: result.stderr,
     }
+  },
+})
+
+const listerFichiersShell = tool({
+  name: 'list_dir',
+  description: 'Liste un dossier dans le sandbox /workspace.',
+  inputSchema: z.object({
+    chemin: z.string().optional(),
+  }),
+  callback: async ({ chemin = '/workspace' }) => {
+    const entries = await atlasShell.listFiles(chemin)
+    return {
+      chemin,
+      elements: entries.map((entry) => ({
+        nom: entry.name,
+        type: entry.isDir ? 'dossier' : 'fichier',
+        taille: entry.size,
+      })),
+    }
+  },
+})
+
+const lireFichierShell = tool({
+  name: 'read_file',
+  description: 'Lit un fichier texte dans /workspace.',
+  inputSchema: z.object({
+    chemin: z.string(),
+  }),
+  callback: async ({ chemin }) => {
+    const data = await atlasShell.readFile(chemin)
+    return {
+      chemin,
+      contenu: new TextDecoder().decode(data),
+    }
+  },
+})
+
+const sauvegarderFichierShell = tool({
+  name: 'write_file',
+  description: 'Ecrit un fichier texte dans /workspace.',
+  inputSchema: z.object({
+    chemin: z.string(),
+    contenu: z.string(),
+  }),
+  callback: async ({ chemin, contenu }) => {
+    await atlasShell.writeFile(chemin, new TextEncoder().encode(contenu))
+    return { chemin, octets: new TextEncoder().encode(contenu).length }
+  },
+})
+
+const supprimerFichierShell = tool({
+  name: 'remove_file',
+  description: 'Supprime un fichier dans /workspace apres confirmation.',
+  inputSchema: z.object({
+    chemin: z.string(),
+    confirmer: z.boolean(),
+  }),
+  callback: async ({ chemin, confirmer }) => {
+    if (!confirmer) {
+      throw new Error('La suppression exige confirmer=true.')
+    }
+    await atlasShell.removeFile(chemin)
+    return { supprime: chemin }
   },
 })
 
@@ -461,14 +512,27 @@ const automatiserNavigateur = tool({
   description: 'Ouvre ou pilote une page visible avec Firefox.',
   inputSchema: z.object({
     url: z.string().nullable().optional(),
-    action: z.enum(['ouvrir', 'lire', 'defiler', 'remplir', 'cliquer', 'continuer_https']).nullable().optional(),
+    action: z.enum([
+      'ouvrir',
+      'lire',
+      'inspecter',
+      'defiler',
+      'defiler_bas',
+      'defiler_haut',
+      'remplir',
+      'cliquer',
+      'cliquer_texte',
+      'accepter_cookies',
+      'continuer_https',
+    ]).nullable().optional(),
     valeurs: z.array(z.object({
       selecteur: z.string(),
       valeur: z.string(),
     })).nullable().optional(),
     selecteur: z.string().nullable().optional(),
+    texte: z.string().nullable().optional(),
   }),
-  callback: async ({ url, action: actionRequise, valeurs, selecteur }) => {
+  callback: async ({ url, action: actionRequise, valeurs, selecteur, texte }) => {
     const navigateur = 'firefox'
     const action = actionRequise ?? 'ouvrir'
 
@@ -485,6 +549,37 @@ const automatiserNavigateur = tool({
     if (action === 'defiler') {
       await page.evaluate(() => window.scrollBy({ top: 700, behavior: 'smooth' }))
       await page.waitForTimeout(700)
+    }
+
+    if (action === 'defiler_bas') {
+      await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }))
+      await page.waitForTimeout(900)
+    }
+
+    if (action === 'defiler_haut') {
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
+      await page.waitForTimeout(700)
+    }
+
+    if (action === 'accepter_cookies') {
+      const candidats = [
+        'Accept',
+        'Accepter',
+        'Tout accepter',
+        'Allow all',
+        'Autoriser',
+        'Agree',
+        'Continuer sans accepter',
+      ]
+
+      for (const label of candidats) {
+        const bouton = page.getByText(label, { exact: false }).first()
+        if (await bouton.isVisible().catch(() => false)) {
+          await bouton.click()
+          await page.waitForTimeout(700)
+          break
+        }
+      }
     }
 
     if (action === 'continuer_https') {
@@ -509,7 +604,22 @@ const automatiserNavigateur = tool({
 
     if (action === 'remplir' && valeurs) {
       for (const champ of valeurs) {
-        await page.fill(champ.selecteur, champ.valeur)
+        let cible = page.getByLabel(champ.selecteur, { exact: false }).first()
+        if (await cible.count() === 0) {
+          cible = page.getByPlaceholder(champ.selecteur, { exact: false }).first()
+        }
+        if (await cible.count() === 0) {
+          cible = page.locator(`[name="${champ.selecteur}"], #${champ.selecteur}, [aria-label*="${champ.selecteur}" i]`).first()
+        }
+        if (await cible.count() === 0) {
+          cible = page.locator(champ.selecteur).first()
+        }
+
+        if (await cible.count() === 0) {
+          throw new Error(`Champ introuvable: ${champ.selecteur}`)
+        }
+
+        await cible.fill(champ.valeur)
         await page.waitForTimeout(250)
       }
     }
@@ -519,7 +629,49 @@ const automatiserNavigateur = tool({
       await page.waitForTimeout(700)
     }
 
-    if (['lire', 'ouvrir', 'defiler', 'remplir', 'cliquer', 'continuer_https'].includes(action)) {
+    if (action === 'cliquer_texte' && texte) {
+      const bouton = page.getByText(texte, { exact: false }).last()
+      if (await bouton.count() === 0) {
+        throw new Error(`Texte introuvable: ${texte}`)
+      }
+      await bouton.scrollIntoViewIfNeeded()
+      await bouton.click()
+      await page.waitForTimeout(700)
+    }
+
+    if (action === 'inspecter') {
+      const champs = await page.locator('input:not([type="hidden"]), textarea, select').evaluateAll((elements) =>
+        elements.map((element) => {
+          const input = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+          return {
+            type: input instanceof HTMLInputElement ? input.type : input.tagName.toLowerCase(),
+            name: input.name,
+            id: input.id,
+            placeholder: input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement
+              ? input.placeholder
+              : '',
+            label: input.id
+              ? document.querySelector(`label[for="${CSS.escape(input.id)}"]`)?.textContent?.trim() ?? ''
+              : '',
+          }
+        }),
+      )
+
+      const boutons = await page.getByRole('button').allInnerTexts()
+      const liens = await page.getByRole('link').allInnerTexts()
+
+      return {
+        navigateur,
+        titre: await page.title(),
+        url: page.url(),
+        action,
+        champs,
+        boutons: boutons.slice(0, 50),
+        liens: liens.slice(0, 50),
+      }
+    }
+
+    if (['lire', 'ouvrir', 'defiler', 'defiler_bas', 'defiler_haut', 'remplir', 'cliquer', 'cliquer_texte', 'accepter_cookies', 'continuer_https'].includes(action)) {
       const titre = await page.title()
       const contenu = await page.locator('body').innerText()
 
@@ -541,19 +693,15 @@ const agent = await createHarness({
   memory: false,
   printer: false,
   instructions:
-    "Tu es Atlas, l'assistant personnel de l'utilisateur. Parle principalement en francais, sois clair, utile et direct. Utilise obligatoirement les outils pour les actions locales et les informations en direct: meteo_ville, automatiser_navigateur, ouvrir_site_web, linkedin_job_search, sauvegarder_fichier, lire_fichier, creer_dossier, lister_repertoire, copier_fichier, deplacer_fichier, supprimer_fichier, supprimer_dossier et executer_commande. Firefox est le seul navigateur disponible. Ne propose jamais Chrome ou Edge. Pour ouvrir l'INPHB, utilise https://www.inphb.ci. Pour une page avec avertissement HTTPS, ouvre-la avec automatiser_navigateur puis utilise continuer_https. Ne donne jamais uniquement une commande ou un lien a copier lorsqu'une action navigateur est demandee.",
+    "Tu es Atlas, l'assistant personnel de l'utilisateur. Parle principalement en francais, sois clair, utile et direct. Utilise obligatoirement les outils officiels pour les actions locales: shell pour executer une commande dans /workspace, list_dir pour lister, read_file pour lire, write_file pour creer ou remplacer, remove_file pour supprimer avec confirmation. Les autres outils sont meteo_ville, automatiser_navigateur, ouvrir_site_web et linkedin_job_search. Firefox est le seul navigateur disponible. Ne propose jamais Chrome ou Edge. Pour ouvrir l'INPHB, utilise https://www.inphb.ci. Pour les avertissements HTTPS, utilise continuer_https. Ne donne jamais uniquement une commande ou un lien a copier lorsqu'une action est demandee.",
   tools: [
     meteoVille,
     linkedinJobSearch,
-    sauvegarderFichier,
-    lireFichier,
-    creerDossier,
-    listerRepertoire,
-    copierFichier,
-    deplacerFichier,
-    supprimerFichier,
-    supprimerDossierVide,
-    executerCommande,
+    executerShell,
+    listerFichiersShell,
+    lireFichierShell,
+    sauvegarderFichierShell,
+    supprimerFichierShell,
     ouvrirSiteWeb,
     automatiserNavigateur,
   ],
