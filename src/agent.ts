@@ -16,7 +16,7 @@ if (!process.env.GROQ_API_KEY) {
 
 const model = new OpenAIModel({
   api: 'chat',
-  modelId: 'qwen/qwen3.8-27b',
+  modelId: process.env.GROQ_MODEL_ID || 'openai/gpt-oss-20b',
   apiKey: process.env.GROQ_API_KEY,
   clientConfig: {
     baseURL: 'https://api.groq.com/openai/v1',
