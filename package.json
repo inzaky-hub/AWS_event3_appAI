@@ -2,7 +2,10 @@
   "scripts": {
     "atlas": "tsx src/agent.ts",
     "agent": "tsx src/agent.ts",
-    "demo": "npx tsx demo/formulaire-server.ts"
+    "demo": "npx tsx demo/formulaire-server.ts",
+    "server": "tsx src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "verify:network": "node scripts/verify-shell-network.mjs"
   },
   "dependencies": {
     "@strands-agents/harness": "^0.8.0",
