@@ -16,7 +16,7 @@ if (!process.env.GROQ_API_KEY) {
 
 const model = new OpenAIModel({
   api: 'chat',
-  modelId: 'openai/gpt-oss-120b',
+  modelId: 'qwen/qwen3.8-27b',
   apiKey: process.env.GROQ_API_KEY,
   clientConfig: {
     baseURL: 'https://api.groq.com/openai/v1',
@@ -53,7 +53,7 @@ const atlasShell = await Shell.create({
     },
   ],
   network: {
-    access: 'public',
+    access: 'all',
   },
   timeout: 30,
   limits: {
@@ -415,86 +415,6 @@ const supprimerDossierVide = tool({
 })
 
 // Shell sandboxe officiel: seules les commandes supportees par Strands sont accessibles.
-const executerShell = tool({
-  name: 'shell',
-  description: 'Execute une commande dans /workspace dans le shell sandboxe Strands.',
-  inputSchema: z.object({
-    commande: z.string().describe('Commande a executer dans le sandbox'),
-  }),
-  callback: async ({ commande }) => {
-    const result = await atlasShell.run(commande)
-    return {
-      status: result.status,
-      stdout: result.stdout,
-      stderr: result.stderr,
-    }
-  },
-})
-
-const listerFichiersShell = tool({
-  name: 'list_dir',
-  description: 'Liste un dossier dans le sandbox /workspace.',
-  inputSchema: z.object({
-    chemin: z.string().nullable().optional(),
-  }),
-  callback: async ({ chemin }) => {
-    const target = chemin ?? '/workspace'
-    const entries = await atlasShell.listFiles(target)
-    return {
-      chemin: target,
-      elements: entries.map((entry) => ({
-        nom: entry.name,
-        type: entry.isDir ? 'dossier' : 'fichier',
-        taille: entry.size,
-      })),
-    }
-  },
-})
-
-const lireFichierShell = tool({
-  name: 'read_file',
-  description: 'Lit un fichier texte dans /workspace.',
-  inputSchema: z.object({
-    chemin: z.string(),
-  }),
-  callback: async ({ chemin }) => {
-    const data = await atlasShell.readFile(chemin)
-    return {
-      chemin,
-      contenu: new TextDecoder().decode(data),
-    }
-  },
-})
-
-const sauvegarderFichierShell = tool({
-  name: 'write_file',
-  description: 'Ecrit un fichier texte dans /workspace.',
-  inputSchema: z.object({
-    chemin: z.string(),
-    contenu: z.string(),
-  }),
-  callback: async ({ chemin, contenu }) => {
-    await atlasShell.writeFile(chemin, new TextEncoder().encode(contenu))
-    return { chemin, octets: new TextEncoder().encode(contenu).length }
-  },
-})
-
-const supprimerFichierShell = tool({
-  name: 'remove_file',
-  description: 'Supprime un fichier dans /workspace apres confirmation.',
-  inputSchema: z.object({
-    chemin: z.string(),
-    confirmer: z.boolean(),
-  }),
-  callback: async ({ chemin, confirmer }) => {
-    if (!confirmer) {
-      throw new Error('La suppression exige confirmer=true.')
-    }
-    await atlasShell.removeFile(chemin)
-    return { supprime: chemin }
-  },
-})
-
 function resolveWindowsPath(path: string): string {
   if (!path.trim()) {
     return workspace
@@ -785,20 +705,24 @@ const automatiserNavigateur = tool({
 
 const agent = await createHarness({
   model,
-  builtinTools: [],
-  session: { id: 'atlas-local' },
+  builtinTools: {
+    '*': false,
+    shell: {
+      description: 'Execute une commande locale avec acces au projet et a Internet.',
+    },
+    read: true,
+    write: true,
+    edit: true,
+    web_fetch: true,
+  },
+  session: false,
   memory: false,
   printer: false,
   instructions:
-    "Tu es Atlas, l'assistant personnel de l'utilisateur. Parle principalement en francais, sois clair, utile et direct. Pour une action locale sans chemin precise, utilise toujours le dossier courant du projet. Utilise un seul outil pertinent sauf si l'utilisateur demande explicitement plusieurs actions: meteo_ville uniquement pour la meteo, lister_windows uniquement pour lister, ecrire_fichier_windows uniquement pour creer ou modifier, lire_fichier_windows uniquement pour lire, executer_shell/list_dir/read_file/write_file/remove_file pour /workspace, automatiser_navigateur pour lire ou piloter Firefox, ouvrir_site_web pour une simple ouverture. Avant d'affirmer qu'un fichier existe ou a ete cree, verifie son chemin ou lis-le. Ne cite jamais un fichier qui n'a pas ete confirme. Ne fais aucune action annexe non demandee. Firefox est le seul navigateur.",
+    "Tu es Atlas. Acces Internet, shell, fichiers et navigateur. Utilise web_fetch pour une page demandee, shell/read/write/edit pour le projet, et Firefox pour les actions web. Si aucun chemin n'est donne, utilise le dossier courant.",
   tools: [
     meteoVille,
     linkedinJobSearch,
-    executerShell,
-    listerFichiersShell,
-    lireFichierShell,
-    sauvegarderFichierShell,
-    supprimerFichierShell,
     ecrireFichierWindows,
     lireFichierWindows,
     listerWindows,
